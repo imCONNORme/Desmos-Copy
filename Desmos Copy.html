@@ -1,0 +1,2257 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>GraphCalc - Interactive Graphing Calculator</title>
+    <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"></script>
+    <style>
+        /* Custom styles for the graphing calculator */
+        :root {
+            --bg-primary: #ffffff;
+            --bg-secondary: #f3f4f6;
+            --bg-tertiary: #e5e7eb;
+            --text-primary: #1f2937;
+            --text-secondary: #6b7280;
+            --border-color: #d1d5db;
+            --grid-color: #e5e7eb;
+            --axis-color: #9ca3af;
+            --accent: #3b82f6;
+        }
+
+        .dark {
+            --bg-primary: #1f2937;
+            --bg-secondary: #111827;
+            --bg-tertiary: #374151;
+            --text-primary: #f9fafb;
+            --text-secondary: #9ca3af;
+            --border-color: #4b5563;
+            --grid-color: #374151;
+            --axis-color: #6b7280;
+            --accent: #60a5fa;
+        }
+
+        body {
+            background-color: var(--bg-secondary);
+            color: var(--text-primary);
+            transition: background-color 0.3s, color 0.3s;
+        }
+
+        .sidebar {
+            background-color: var(--bg-primary);
+            border-color: var(--border-color);
+        }
+
+        .expression-input {
+            background-color: var(--bg-secondary);
+            border-color: var(--border-color);
+            color: var(--text-primary);
+        }
+
+        .expression-input:focus {
+            border-color: var(--accent);
+            outline: none;
+            box-shadow: 0 0 0 2px rgba(59, 130, 246, 0.3);
+        }
+
+        .btn-icon {
+            transition: all 0.2s;
+        }
+
+        .btn-icon:hover {
+            background-color: var(--bg-tertiary);
+        }
+
+        .color-dot {
+            width: 12px;
+            height: 12px;
+            border-radius: 50%;
+            flex-shrink: 0;
+        }
+
+        #graphCanvas {
+            cursor: crosshair;
+        }
+
+        #graphCanvas.panning {
+            cursor: grabbing;
+        }
+
+        .tooltip {
+            position: absolute;
+            background: var(--bg-primary);
+            border: 1px solid var(--border-color);
+            padding: 4px 8px;
+            border-radius: 4px;
+            font-size: 12px;
+            pointer-events: none;
+            z-index: 1000;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.15);
+        }
+
+        .settings-panel {
+            background-color: var(--bg-primary);
+            border-color: var(--border-color);
+        }
+
+        /* Scrollbar styling */
+        ::-webkit-scrollbar {
+            width: 6px;
+        }
+
+        ::-webkit-scrollbar-track {
+            background: var(--bg-secondary);
+        }
+
+        ::-webkit-scrollbar-thumb {
+            background: var(--border-color);
+            border-radius: 3px;
+        }
+
+        /* Mobile touch feedback */
+        @media (max-width: 768px) {
+            .expression-item {
+                padding: 12px;
+            }
+        }
+
+        .shake {
+            animation: shake 0.3s ease-in-out;
+        }
+
+        @keyframes shake {
+            0%, 100% { transform: translateX(0); }
+            25% { transform: translateX(-4px); }
+            75% { transform: translateX(4px); }
+        }
+
+        .fade-in {
+            animation: fadeIn 0.2s ease-out;
+        }
+
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(-10px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+
+        /* Color picker popup */
+        .color-picker-popup {
+            position: absolute;
+            left: 0;
+            top: 100%;
+            margin-top: 4px;
+            background: var(--bg-primary);
+            border: 1px solid var(--border-color);
+            border-radius: 8px;
+            padding: 8px;
+            box-shadow: 0 4px 12px rgba(0,0,0,0.15);
+            z-index: 100;
+            display: grid;
+            grid-template-columns: repeat(5, 1fr);
+            gap: 6px;
+        }
+
+        .color-swatch {
+            width: 24px;
+            height: 24px;
+            border-radius: 50%;
+            cursor: pointer;
+            border: 2px solid transparent;
+            transition: transform 0.15s, border-color 0.15s;
+        }
+
+        .color-swatch:hover {
+            transform: scale(1.15);
+        }
+
+        .color-swatch.selected {
+            border-color: var(--text-primary);
+        }
+
+        .color-btn {
+            width: 24px;
+            height: 24px;
+            border-radius: 50%;
+            cursor: pointer;
+            border: 2px solid var(--border-color);
+            transition: border-color 0.15s;
+            flex-shrink: 0;
+        }
+
+        .color-btn:hover {
+            border-color: var(--text-primary);
+        }
+    </style>
+</head>
+<body class="h-screen overflow-hidden">
+    <div id="app" class="flex h-full">
+        <!-- Sidebar / Expression Panel -->
+        <aside id="sidebar" class="sidebar w-80 md:w-96 h-full flex flex-col border-r overflow-hidden z-20 transition-transform duration-300">
+            <!-- Header -->
+            <header class="p-4 border-b border-[var(--border-color)] flex items-center justify-between">
+                <h1 class="text-xl font-bold flex items-center gap-2">
+                    <svg class="w-6 h-6 text-blue-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z"/>
+                    </svg>
+                    GraphCalc
+                </h1>
+                <div class="flex items-center gap-2">
+                    <button id="settingsBtn" class="btn-icon p-2 rounded-lg" title="Settings (S)">
+                        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z"/>
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/>
+                        </svg>
+                    </button>
+                    <button id="themeBtn" class="btn-icon p-2 rounded-lg" title="Toggle Theme (T)">
+                        <svg id="sunIcon" class="w-5 h-5 hidden" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 3v1m0 16v1m9-9h-1M4 12H3m15.364 6.364l-.707-.707M6.343 6.343l-.707-.707m12.728 0l-.707.707M6.343 17.657l-.707.707M16 12a4 4 0 11-8 0 4 4 0 018 0z"/>
+                        </svg>
+                        <svg id="moonIcon" class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M20.354 15.354A9 9 0 018.646 3.646 9.003 9.003 0 0012 21a9.003 9.003 0 008.354-5.646z"/>
+                        </svg>
+                    </button>
+                    <button id="toggleSidebar" class="btn-icon p-2 rounded-lg md:hidden" title="Toggle Sidebar">
+                        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 19l-7-7 7-7m8 14l-7-7 7-7"/>
+                        </svg>
+                    </button>
+                </div>
+            </header>
+
+            <!-- Settings Panel (collapsible) -->
+            <div id="settingsPanel" class="settings-panel border-b border-[var(--border-color)] hidden p-4 fade-in">
+                <h3 class="font-semibold mb-3">Settings</h3>
+                <div class="space-y-3 text-sm">
+                    <div class="flex items-center justify-between">
+                        <label>Show Grid</label>
+                        <input type="checkbox" id="showGrid" checked class="w-4 h-4 accent-blue-500">
+                    </div>
+                    <div class="flex items-center justify-between">
+                        <label>Show Axes</label>
+                        <input type="checkbox" id="showAxes" checked class="w-4 h-4 accent-blue-500">
+                    </div>
+                    <div class="flex items-center justify-between">
+                        <label>Show Labels</label>
+                        <input type="checkbox" id="showLabels" checked class="w-4 h-4 accent-blue-500">
+                    </div>
+                    <div class="flex items-center justify-between">
+                        <label>Line Width</label>
+                        <input type="range" id="lineWidth" min="1" max="5" value="2" class="w-24 accent-blue-500">
+                    </div>
+                    <div class="pt-2 border-t border-[var(--border-color)]">
+                        <button id="resetViewBtn" class="w-full py-2 px-4 bg-blue-500 hover:bg-blue-600 text-white rounded-lg transition-colors">
+                            Reset View
+                        </button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Expression List -->
+            <div id="expressionList" class="flex-1 overflow-y-auto p-3 space-y-2">
+                <!-- Expressions will be added here dynamically -->
+            </div>
+
+            <!-- Add Expression Button -->
+            <div class="p-3 border-t border-[var(--border-color)]">
+                <button id="addExpressionBtn" class="w-full py-3 px-4 border-2 border-dashed border-[var(--border-color)] rounded-lg hover:border-blue-500 hover:text-blue-500 transition-colors flex items-center justify-center gap-2">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"/>
+                    </svg>
+                    Add Expression
+                </button>
+            </div>
+
+            <!-- Keyboard Shortcuts Help -->
+            <div class="p-3 border-t border-[var(--border-color)] text-xs text-[var(--text-secondary)]">
+                <details>
+                    <summary class="cursor-pointer hover:text-[var(--text-primary)]">Keyboard Shortcuts</summary>
+                    <div class="mt-2 space-y-1 pl-2">
+                        <div><kbd class="px-1 bg-[var(--bg-tertiary)] rounded">N</kbd> New expression</div>
+                        <div><kbd class="px-1 bg-[var(--bg-tertiary)] rounded">T</kbd> Toggle theme</div>
+                        <div><kbd class="px-1 bg-[var(--bg-tertiary)] rounded">S</kbd> Settings</div>
+                        <div><kbd class="px-1 bg-[var(--bg-tertiary)] rounded">R</kbd> Reset view</div>
+                        <div><kbd class="px-1 bg-[var(--bg-tertiary)] rounded">+/-</kbd> Zoom in/out</div>
+                        <div><kbd class="px-1 bg-[var(--bg-tertiary)] rounded">Arrows</kbd> Pan</div>
+                    </div>
+                </details>
+            </div>
+        </aside>
+
+        <!-- Mobile Sidebar Toggle -->
+        <button id="openSidebar" class="fixed top-4 left-4 z-30 p-2 bg-[var(--bg-primary)] rounded-lg shadow-lg md:hidden hidden">
+            <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16"/>
+            </svg>
+        </button>
+
+        <!-- Graph Area -->
+        <main class="flex-1 relative overflow-hidden">
+            <canvas id="graphCanvas" class="w-full h-full"></canvas>
+            
+            <!-- Coordinate Display -->
+            <div id="coordDisplay" class="absolute bottom-4 right-4 bg-[var(--bg-primary)] px-3 py-2 rounded-lg shadow-lg text-sm font-mono border border-[var(--border-color)]">
+                <span id="coordText">x: 0, y: 0</span>
+            </div>
+
+            <!-- Zoom Controls -->
+            <div class="absolute bottom-4 left-4 flex flex-col gap-2">
+                <button id="zoomInBtn" class="p-2 bg-[var(--bg-primary)] rounded-lg shadow-lg border border-[var(--border-color)] hover:bg-[var(--bg-tertiary)] transition-colors" title="Zoom In (+)">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"/>
+                    </svg>
+                </button>
+                <button id="zoomOutBtn" class="p-2 bg-[var(--bg-primary)] rounded-lg shadow-lg border border-[var(--border-color)] hover:bg-[var(--bg-tertiary)] transition-colors" title="Zoom Out (-)">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M20 12H4"/>
+                    </svg>
+                </button>
+            </div>
+
+            <!-- Tooltip for point coordinates -->
+            <div id="tooltip" class="tooltip hidden"></div>
+        </main>
+    </div>
+
+    <script>
+    /**
+     * ============================================================================
+     * GRAPHCALC - Interactive Graphing Calculator
+     * ============================================================================
+     * 
+     * Architecture:
+     * 1. ExpressionParser - Tokenizes and parses mathematical expressions
+     * 2. GraphRenderer - Handles canvas rendering of graphs, axes, and grid
+     * 3. InteractionManager - Manages pan, zoom, and touch interactions
+     * 4. UIManager - Controls sidebar, expressions list, and settings
+     * 5. State - Central state management
+     * 
+     * Features:
+     * - Multiple simultaneous expressions with color coding
+     * - Polynomial, trigonometric, exponential, logarithmic functions
+     * - Parametric equations (x(t), y(t) syntax)
+     * - Inequalities with shaded regions
+     * - Piecewise functions
+     * - Smooth zoom/pan with mouse and touch
+     * - Adaptive sampling for high-curvature regions
+     * - Light/dark theme support
+     * - Responsive design for mobile
+     * - Keyboard shortcuts
+     */
+
+    // ============================================================================
+    // STATE MANAGEMENT
+    // ============================================================================
+    const State = {
+        expressions: [],
+        view: {
+            centerX: 0,
+            centerY: 0,
+            scale: 50, // pixels per unit
+            minScale: 1e-10, // Allow near-infinite zoom out
+            maxScale: 1e10   // Allow near-infinite zoom in
+        },
+        settings: {
+            showGrid: true,
+            showAxes: true,
+            showLabels: true,
+            lineWidth: 2,
+            darkMode: false
+        },
+        colors: [
+            '#3b82f6', '#ef4444', '#22c55e', '#f59e0b', '#8b5cf6',
+            '#ec4899', '#06b6d4', '#84cc16', '#f97316', '#6366f1'
+        ],
+        colorIndex: 0,
+        nextId: 1,
+        // Track which expressions are currently being edited (don't show errors while typing)
+        activeInputId: null
+    };
+
+    // Get next color for new expression
+    function getNextColor() {
+        const color = State.colors[State.colorIndex % State.colors.length];
+        State.colorIndex++;
+        return color;
+    }
+
+    // ============================================================================
+    // EXPRESSION PARSER
+    // ============================================================================
+    const ExpressionParser = {
+        // Tokenize input string into tokens
+        tokenize(expr) {
+            const tokens = [];
+            let i = 0;
+            
+            while (i < expr.length) {
+                const char = expr[i];
+                
+                // Skip whitespace
+                if (/\s/.test(char)) {
+                    i++;
+                    continue;
+                }
+                
+                // Numbers (including decimals)
+                if (/[0-9.]/.test(char)) {
+                    let num = '';
+                    while (i < expr.length && /[0-9.]/.test(expr[i])) {
+                        num += expr[i++];
+                    }
+                    tokens.push({ type: 'NUMBER', value: parseFloat(num) });
+                    continue;
+                }
+                
+                // Identifiers (variables and functions)
+                if (/[a-zA-Z_]/.test(char)) {
+                    let id = '';
+                    while (i < expr.length && /[a-zA-Z0-9_]/.test(expr[i])) {
+                        id += expr[i++];
+                    }
+                    tokens.push({ type: 'IDENTIFIER', value: id.toLowerCase() });
+                    continue;
+                }
+                
+                // Operators
+                if ('+-*/^%'.includes(char)) {
+                    tokens.push({ type: 'OPERATOR', value: char });
+                    i++;
+                    continue;
+                }
+                
+                // Comparison operators
+                if ('<>=!'.includes(char)) {
+                    let op = char;
+                    if (i + 1 < expr.length && expr[i + 1] === '=') {
+                        op += '=';
+                        i++;
+                    }
+                    tokens.push({ type: 'COMPARISON', value: op });
+                    i++;
+                    continue;
+                }
+                
+                // Parentheses and brackets
+                if ('()[]{}|,'.includes(char)) {
+                    tokens.push({ type: 'PAREN', value: char });
+                    i++;
+                    continue;
+                }
+                
+                // Unknown character
+                i++;
+            }
+            
+            return tokens;
+        },
+
+        // Parse tokens into an AST
+        parse(tokens) {
+            let pos = 0;
+            
+            function peek() {
+                return tokens[pos];
+            }
+            
+            function consume() {
+                return tokens[pos++];
+            }
+            
+            function expect(type, value) {
+                const token = consume();
+                if (!token || token.type !== type || (value && token.value !== value)) {
+                    throw new Error(`Expected ${value || type}`);
+                }
+                return token;
+            }
+            
+            // Parse comparison (lowest precedence)
+            function parseComparison() {
+                let left = parseAddSub();
+                
+                while (peek() && peek().type === 'COMPARISON') {
+                    const op = consume().value;
+                    const right = parseAddSub();
+                    left = { type: 'COMPARISON', op, left, right };
+                }
+                
+                return left;
+            }
+            
+            // Parse addition and subtraction
+            function parseAddSub() {
+                let left = parseMulDiv();
+                
+                while (peek() && peek().type === 'OPERATOR' && '+-'.includes(peek().value)) {
+                    const op = consume().value;
+                    const right = parseMulDiv();
+                    left = { type: 'BINARY', op, left, right };
+                }
+                
+                return left;
+            }
+            
+            // Parse multiplication and division
+            function parseMulDiv() {
+                let left = parsePower();
+                
+                while (peek() && peek().type === 'OPERATOR' && '*/%'.includes(peek().value)) {
+                    const op = consume().value;
+                    const right = parsePower();
+                    left = { type: 'BINARY', op, left, right };
+                }
+                
+                return left;
+            }
+            
+            // Parse power (right associative)
+            function parsePower() {
+                let left = parseUnary();
+                
+                if (peek() && peek().type === 'OPERATOR' && peek().value === '^') {
+                    consume();
+                    const right = parsePower();
+                    left = { type: 'BINARY', op: '^', left, right };
+                }
+                
+                return left;
+            }
+            
+            // Parse unary operators
+            function parseUnary() {
+                if (peek() && peek().type === 'OPERATOR' && peek().value === '-') {
+                    consume();
+                    return { type: 'UNARY', op: '-', arg: parseUnary() };
+                }
+                if (peek() && peek().type === 'OPERATOR' && peek().value === '+') {
+                    consume();
+                    return parseUnary();
+                }
+                return parseImplicitMul();
+            }
+            
+            // Handle implicit multiplication (e.g., 2x, 2sin(x))
+            function parseImplicitMul() {
+                let left = parsePrimary();
+                
+                while (peek() && (
+                    peek().type === 'NUMBER' ||
+                    peek().type === 'IDENTIFIER' ||
+                    (peek().type === 'PAREN' && peek().value === '(')
+                )) {
+                    // Check if it's actually implicit multiplication
+                    if (peek().type === 'PAREN' && peek().value === '(') {
+                        // Could be function call, check if left is identifier
+                        if (left.type !== 'IDENTIFIER') {
+                            const right = parsePrimary();
+                            left = { type: 'BINARY', op: '*', left, right };
+                        } else {
+                            break;
+                        }
+                    } else {
+                        const right = parsePrimary();
+                        left = { type: 'BINARY', op: '*', left, right };
+                    }
+                }
+                
+                return left;
+            }
+            
+            // Parse primary expressions
+            function parsePrimary() {
+                const token = peek();
+                
+                if (!token) {
+                    throw new Error('Unexpected end of expression');
+                }
+                
+                // Number
+                if (token.type === 'NUMBER') {
+                    consume();
+                    return { type: 'NUMBER', value: token.value };
+                }
+                
+                // Identifier (variable or function)
+                if (token.type === 'IDENTIFIER') {
+                    consume();
+                    const name = token.value;
+                    
+                    // Check for function call
+                    if (peek() && peek().type === 'PAREN' && peek().value === '(') {
+                        consume(); // (
+                        const args = [];
+                        
+                        if (peek() && !(peek().type === 'PAREN' && peek().value === ')')) {
+                            args.push(parseComparison());
+                            
+                            while (peek() && peek().type === 'PAREN' && peek().value === ',') {
+                                consume();
+                                args.push(parseComparison());
+                            }
+                        }
+                        
+                        expect('PAREN', ')');
+                        return { type: 'FUNCTION', name, args };
+                    }
+                    
+                    // Constants
+                    if (name === 'pi') return { type: 'NUMBER', value: Math.PI };
+                    if (name === 'e') return { type: 'NUMBER', value: Math.E };
+                    
+                    return { type: 'IDENTIFIER', name };
+                }
+                
+                // Parenthesized expression
+                if (token.type === 'PAREN' && token.value === '(') {
+                    consume();
+                    const expr = parseComparison();
+                    expect('PAREN', ')');
+                    return expr;
+                }
+                
+                // Absolute value with |x|
+                if (token.type === 'PAREN' && token.value === '|') {
+                    consume();
+                    const expr = parseComparison();
+                    expect('PAREN', '|');
+                    return { type: 'FUNCTION', name: 'abs', args: [expr] };
+                }
+                
+                throw new Error(`Unexpected token: ${token.value}`);
+            }
+            
+            const ast = parseComparison();
+            
+            if (pos < tokens.length) {
+                throw new Error(`Unexpected token: ${tokens[pos].value}`);
+            }
+            
+            return ast;
+        },
+
+        // Compile AST to evaluable function
+        compile(ast, variables = ['x']) {
+            function generate(node) {
+                switch (node.type) {
+                    case 'NUMBER':
+                        return node.value.toString();
+                    
+                    case 'IDENTIFIER':
+                        if (variables.includes(node.name)) {
+                            return node.name;
+                        }
+                        throw new Error(`Unknown variable: ${node.name}`);
+                    
+                    case 'BINARY': {
+                        const left = generate(node.left);
+                        const right = generate(node.right);
+                        if (node.op === '^') {
+                            return `Math.pow(${left}, ${right})`;
+                        }
+                        return `(${left} ${node.op} ${right})`;
+                    }
+                    
+                    case 'UNARY':
+                        return `(-${generate(node.arg)})`;
+                    
+                    case 'COMPARISON': {
+                        const left = generate(node.left);
+                        const right = generate(node.right);
+                        const op = node.op === '=' ? '==' : node.op;
+                        return `(${left} ${op} ${right})`;
+                    }
+                    
+                    case 'FUNCTION': {
+                        const args = node.args.map(generate).join(', ');
+                        const funcMap = {
+                            // Basic trig
+                            'sin': 'Math.sin',
+                            'cos': 'Math.cos',
+                            'tan': 'Math.tan',
+                            // Inverse trig
+                            'asin': 'Math.asin',
+                            'acos': 'Math.acos',
+                            'atan': 'Math.atan',
+                            'atan2': 'Math.atan2',
+                            'arcsin': 'Math.asin',
+                            'arccos': 'Math.acos',
+                            'arctan': 'Math.atan',
+                            // Hyperbolic
+                            'sinh': 'Math.sinh',
+                            'cosh': 'Math.cosh',
+                            'tanh': 'Math.tanh',
+                            'asinh': 'Math.asinh',
+                            'acosh': 'Math.acosh',
+                            'atanh': 'Math.atanh',
+                            // Roots and powers
+                            'sqrt': 'Math.sqrt',
+                            'cbrt': 'Math.cbrt',
+                            'pow': 'Math.pow',
+                            // Rounding
+                            'abs': 'Math.abs',
+                            'floor': 'Math.floor',
+                            'ceil': 'Math.ceil',
+                            'round': 'Math.round',
+                            'trunc': 'Math.trunc',
+                            // Exponential and logarithmic
+                            'exp': 'Math.exp',
+                            'log': 'Math.log',
+                            'ln': 'Math.log',
+                            'log10': 'Math.log10',
+                            'log2': 'Math.log2',
+                            'expm1': 'Math.expm1',
+                            'log1p': 'Math.log1p',
+                            // Other math functions
+                            'sign': 'Math.sign',
+                            'min': 'Math.min',
+                            'max': 'Math.max',
+                            'hypot': 'Math.hypot',
+                            'random': 'Math.random',
+                            'fround': 'Math.fround',
+                            'clz32': 'Math.clz32',
+                            'imul': 'Math.imul',
+                            // Custom functions
+                            'mod': '((a, b) => ((a % b) + b) % b)',
+                            'sec': '(x => 1/Math.cos(x))',
+                            'csc': '(x => 1/Math.sin(x))',
+                            'cot': '(x => 1/Math.tan(x))',
+                            'asec': '(x => Math.acos(1/x))',
+                            'acsc': '(x => Math.asin(1/x))',
+                            'acot': '(x => Math.atan(1/x))',
+                            'sech': '(x => 1/Math.cosh(x))',
+                            'csch': '(x => 1/Math.sinh(x))',
+                            'coth': '(x => 1/Math.tanh(x))',
+                            'sinc': '(x => x === 0 ? 1 : Math.sin(x)/x)',
+                            'factorial': '(n => { if(n<0) return NaN; if(n===0||n===1) return 1; let r=1; for(let i=2;i<=n;i++) r*=i; return r; })',
+                            'gamma': '(x => { if(x<=0 && x===Math.floor(x)) return Infinity; const g=7; const c=[0.99999999999980993,676.5203681218851,-1259.1392167224028,771.32342877765313,-176.61502916214059,12.507343278686905,-0.13857109526572012,9.9843695780195716e-6,1.5056327351493116e-7]; if(x<0.5) return Math.PI/(Math.sin(Math.PI*x)*arguments.callee(1-x)); x-=1; let a=c[0]; for(let i=1;i<g+2;i++) a+=c[i]/(x+i); const t=x+g+0.5; return Math.sqrt(2*Math.PI)*Math.pow(t,x+0.5)*Math.exp(-t)*a; })',
+                            'nthroot': '((x, n) => Math.sign(x) * Math.pow(Math.abs(x), 1/n))',
+                            'lerp': '((a, b, t) => a + (b - a) * t)',
+                            'clamp': '((x, min, max) => Math.min(Math.max(x, min), max))',
+                            'step': '((edge, x) => x < edge ? 0 : 1)',
+                            'smoothstep': '((a, b, x) => { const t = Math.max(0, Math.min(1, (x-a)/(b-a))); return t*t*(3-2*t); })',
+                            'fract': '(x => x - Math.floor(x))',
+                            'degrees': '(x => x * 180 / Math.PI)',
+                            'radians': '(x => x * Math.PI / 180)'
+                        };
+                        
+                        if (funcMap[node.name]) {
+                            // Special handling for custom functions
+                            if (['sec', 'csc', 'cot', 'mod'].includes(node.name)) {
+                                return `(${funcMap[node.name]})(${args})`;
+                            }
+                            return `${funcMap[node.name]}(${args})`;
+                        }
+                        throw new Error(`Unknown function: ${node.name}`);
+                    }
+                    
+                    default:
+                        throw new Error(`Unknown node type: ${node.type}`);
+                }
+            }
+            
+            const code = generate(ast);
+            try {
+                return new Function(...variables, `return ${code};`);
+            } catch (e) {
+                throw new Error('Failed to compile expression');
+            }
+        },
+
+        // Analyze expression type
+        analyzeExpression(input) {
+            const trimmed = input.trim();
+            
+            // Check for parametric equations
+            if (trimmed.includes(';') || (trimmed.match(/\bt\b/) && !trimmed.match(/\bx\b/))) {
+                const parts = trimmed.split(';').map(s => s.trim());
+                if (parts.length === 2) {
+                    return { type: 'parametric', xExpr: parts[0], yExpr: parts[1] };
+                }
+            }
+            
+            // Check for inequality
+            const inequalityMatch = trimmed.match(/^y\s*([<>]=?|[<>])\s*(.+)$|^(.+)\s*([<>]=?|[<>])\s*y$/);
+            if (inequalityMatch) {
+                const op = inequalityMatch[1] || inequalityMatch[4];
+                const expr = inequalityMatch[2] || inequalityMatch[3];
+                const flipOp = inequalityMatch[3] ? this.flipOperator(op) : op;
+                return { type: 'inequality', expr, operator: flipOp };
+            }
+            
+            // Check for explicit y = f(x)
+            const explicitMatch = trimmed.match(/^y\s*=\s*(.+)$/);
+            if (explicitMatch) {
+                return { type: 'function', expr: explicitMatch[1] };
+            }
+            
+            // Check for implicit equation
+            if (trimmed.includes('=') && !trimmed.startsWith('y=') && !trimmed.startsWith('y =')) {
+                const parts = trimmed.split('=');
+                if (parts.length === 2) {
+                    return { type: 'implicit', leftExpr: parts[0].trim(), rightExpr: parts[1].trim() };
+                }
+            }
+            
+            // Default: assume it's a function of x
+            return { type: 'function', expr: trimmed };
+        },
+
+        flipOperator(op) {
+            const flips = { '<': '>', '>': '<', '<=': '>=', '>=': '<=' };
+            return flips[op] || op;
+        },
+
+        // Check if an expression looks incomplete (user still typing)
+        isIncomplete(input) {
+            const trimmed = input.trim();
+            if (!trimmed) return true;
+            
+            // Check for trailing operators
+            if (/[+\-*/^(,]$/.test(trimmed)) return true;
+            
+            // Check for unbalanced parentheses
+            let parenCount = 0;
+            let pipeCount = 0;
+            for (const char of trimmed) {
+                if (char === '(') parenCount++;
+                if (char === ')') parenCount--;
+                if (char === '|') pipeCount++;
+            }
+            if (parenCount > 0) return true;
+            if (pipeCount % 2 !== 0) return true;
+            
+            // Check for incomplete function calls like "sin(" or "log("
+            if (/[a-zA-Z]+\s*\($/.test(trimmed)) return true;
+            
+            // Check if ends with a comparison operator waiting for right side
+            if (/[<>=!]=?\s*$/.test(trimmed) && !/[<>=!]=?\s*\S+/.test(trimmed.slice(-10))) return true;
+            
+            return false;
+        },
+
+        // Parse and compile a complete expression
+        parseExpression(input, forceValidation = false) {
+            const trimmed = input.trim();
+            
+            // If expression looks incomplete and we're not forcing validation, don't show error
+            if (!forceValidation && this.isIncomplete(trimmed)) {
+                return { type: 'incomplete', original: input };
+            }
+            
+            const analysis = this.analyzeExpression(input);
+            
+            try {
+                switch (analysis.type) {
+                    case 'function': {
+                        const tokens = this.tokenize(analysis.expr);
+                        const ast = this.parse(tokens);
+                        const fn = this.compile(ast, ['x']);
+                        return { type: 'function', fn, original: input };
+                    }
+                    
+                    case 'inequality': {
+                        const tokens = this.tokenize(analysis.expr);
+                        const ast = this.parse(tokens);
+                        const fn = this.compile(ast, ['x']);
+                        return { type: 'inequality', fn, operator: analysis.operator, original: input };
+                    }
+                    
+                    case 'parametric': {
+                        const xTokens = this.tokenize(analysis.xExpr);
+                        const yTokens = this.tokenize(analysis.yExpr);
+                        const xAst = this.parse(xTokens);
+                        const yAst = this.parse(yTokens);
+                        const xFn = this.compile(xAst, ['t']);
+                        const yFn = this.compile(yAst, ['t']);
+                        return { type: 'parametric', xFn, yFn, original: input };
+                    }
+                    
+                    case 'implicit': {
+                        const leftTokens = this.tokenize(analysis.leftExpr);
+                        const rightTokens = this.tokenize(analysis.rightExpr);
+                        const leftAst = this.parse(leftTokens);
+                        const rightAst = this.parse(rightTokens);
+                        const leftFn = this.compile(leftAst, ['x', 'y']);
+                        const rightFn = this.compile(rightAst, ['x', 'y']);
+                        return { 
+                            type: 'implicit', 
+                            fn: (x, y) => leftFn(x, y) - rightFn(x, y),
+                            original: input 
+                        };
+                    }
+                    
+                    default:
+                        throw new Error('Unknown expression type');
+                }
+            } catch (e) {
+                return { type: 'error', message: e.message, original: input };
+            }
+        }
+    };
+
+    // ============================================================================
+    // GRAPH RENDERER
+    // ============================================================================
+    const GraphRenderer = {
+        canvas: null,
+        ctx: null,
+        dpr: 1,
+
+        init(canvas) {
+            this.canvas = canvas;
+            this.ctx = canvas.getContext('2d');
+            this.dpr = window.devicePixelRatio || 1;
+            this.resize();
+            
+            window.addEventListener('resize', () => this.resize());
+        },
+
+        resize() {
+            const rect = this.canvas.getBoundingClientRect();
+            this.canvas.width = rect.width * this.dpr;
+            this.canvas.height = rect.height * this.dpr;
+            this.ctx.scale(this.dpr, this.dpr);
+            this.render();
+        },
+
+        // Convert graph coordinates to canvas pixels
+        toCanvas(x, y) {
+            const rect = this.canvas.getBoundingClientRect();
+            const cx = rect.width / 2 + (x - State.view.centerX) * State.view.scale;
+            const cy = rect.height / 2 - (y - State.view.centerY) * State.view.scale;
+            return { x: cx, y: cy };
+        },
+
+        // Convert canvas pixels to graph coordinates
+        toGraph(cx, cy) {
+            const rect = this.canvas.getBoundingClientRect();
+            const x = (cx - rect.width / 2) / State.view.scale + State.view.centerX;
+            const y = -(cy - rect.height / 2) / State.view.scale + State.view.centerY;
+            return { x, y };
+        },
+
+        // Get visible bounds in graph coordinates
+        getBounds() {
+            const rect = this.canvas.getBoundingClientRect();
+            const halfW = rect.width / 2 / State.view.scale;
+            const halfH = rect.height / 2 / State.view.scale;
+            return {
+                xMin: State.view.centerX - halfW,
+                xMax: State.view.centerX + halfW,
+                yMin: State.view.centerY - halfH,
+                yMax: State.view.centerY + halfH
+            };
+        },
+
+        // Calculate nice step size for grid/labels
+        niceStep(range, targetSteps = 10) {
+            const rough = range / targetSteps;
+            const magnitude = Math.pow(10, Math.floor(Math.log10(rough)));
+            const residual = rough / magnitude;
+            
+            let nice;
+            if (residual < 1.5) nice = 1;
+            else if (residual < 3) nice = 2;
+            else if (residual < 7) nice = 5;
+            else nice = 10;
+            
+            return nice * magnitude;
+        },
+
+        // Format number for axis labels - handles extreme zoom levels
+        formatNumber(n) {
+            if (!isFinite(n)) return '';
+            if (Math.abs(n) < 1e-15) return '0';
+            
+            const absN = Math.abs(n);
+            
+            // Use scientific notation for very large or very small numbers
+            if (absN >= 1e9 || (absN < 1e-6 && absN !== 0)) {
+                return n.toExponential(1);
+            }
+            if (absN >= 1e6) {
+                return n.toExponential(2);
+            }
+            if (absN < 1e-4 && absN !== 0) {
+                return n.toExponential(1);
+            }
+            
+            // Determine appropriate decimal places based on magnitude
+            let decimals = 0;
+            if (absN < 0.0001) decimals = 6;
+            else if (absN < 0.001) decimals = 5;
+            else if (absN < 0.01) decimals = 4;
+            else if (absN < 0.1) decimals = 3;
+            else if (absN < 1) decimals = 2;
+            else if (absN < 10) decimals = 1;
+            else if (absN < 1000) decimals = 0;
+            
+            const formatted = parseFloat(n.toFixed(decimals));
+            
+            // For large numbers, add commas for readability
+            if (absN >= 1000) {
+                return formatted.toLocaleString('en-US', { maximumFractionDigits: decimals });
+            }
+            
+            return formatted.toString();
+        },
+
+        // Main render function
+        render() {
+            const rect = this.canvas.getBoundingClientRect();
+            const ctx = this.ctx;
+            
+            // Clear canvas
+            ctx.fillStyle = getComputedStyle(document.body).getPropertyValue('--bg-secondary');
+            ctx.fillRect(0, 0, rect.width, rect.height);
+
+            const bounds = this.getBounds();
+            
+            // Draw grid
+            if (State.settings.showGrid) {
+                this.drawGrid(bounds, rect);
+            }
+            
+            // Draw axes
+            if (State.settings.showAxes) {
+                this.drawAxes(bounds, rect);
+            }
+            
+            // Draw labels
+            if (State.settings.showLabels) {
+                this.drawLabels(bounds, rect);
+            }
+            
+            // Draw expressions
+            for (const expr of State.expressions) {
+                if (expr.visible && expr.parsed) {
+                    this.drawExpression(expr, bounds, rect);
+                }
+            }
+        },
+
+        drawGrid(bounds, rect) {
+            const ctx = this.ctx;
+            const xStep = this.niceStep(bounds.xMax - bounds.xMin);
+            const yStep = this.niceStep(bounds.yMax - bounds.yMin);
+            
+            ctx.strokeStyle = getComputedStyle(document.body).getPropertyValue('--grid-color');
+            ctx.lineWidth = 0.5;
+            ctx.beginPath();
+            
+            // Vertical lines
+            let x = Math.floor(bounds.xMin / xStep) * xStep;
+            while (x <= bounds.xMax) {
+                const { x: cx } = this.toCanvas(x, 0);
+                ctx.moveTo(cx, 0);
+                ctx.lineTo(cx, rect.height);
+                x += xStep;
+            }
+            
+            // Horizontal lines
+            let y = Math.floor(bounds.yMin / yStep) * yStep;
+            while (y <= bounds.yMax) {
+                const { y: cy } = this.toCanvas(0, y);
+                ctx.moveTo(0, cy);
+                ctx.lineTo(rect.width, cy);
+                y += yStep;
+            }
+            
+            ctx.stroke();
+        },
+
+        drawAxes(bounds, rect) {
+            const ctx = this.ctx;
+            const origin = this.toCanvas(0, 0);
+            
+            ctx.strokeStyle = getComputedStyle(document.body).getPropertyValue('--axis-color');
+            ctx.lineWidth = 1.5;
+            ctx.beginPath();
+            
+            // X-axis
+            if (bounds.yMin <= 0 && bounds.yMax >= 0) {
+                ctx.moveTo(0, origin.y);
+                ctx.lineTo(rect.width, origin.y);
+            }
+            
+            // Y-axis
+            if (bounds.xMin <= 0 && bounds.xMax >= 0) {
+                ctx.moveTo(origin.x, 0);
+                ctx.lineTo(origin.x, rect.height);
+            }
+            
+            ctx.stroke();
+            
+            // Draw tick marks
+            const xStep = this.niceStep(bounds.xMax - bounds.xMin);
+            const yStep = this.niceStep(bounds.yMax - bounds.yMin);
+            const tickSize = 5;
+            
+            ctx.lineWidth = 1;
+            ctx.beginPath();
+            
+            // X-axis ticks
+            if (bounds.yMin <= 0 && bounds.yMax >= 0) {
+                let x = Math.floor(bounds.xMin / xStep) * xStep;
+                while (x <= bounds.xMax) {
+                    if (Math.abs(x) > 1e-10) {
+                        const { x: cx } = this.toCanvas(x, 0);
+                        ctx.moveTo(cx, origin.y - tickSize);
+                        ctx.lineTo(cx, origin.y + tickSize);
+                    }
+                    x += xStep;
+                }
+            }
+            
+            // Y-axis ticks
+            if (bounds.xMin <= 0 && bounds.xMax >= 0) {
+                let y = Math.floor(bounds.yMin / yStep) * yStep;
+                while (y <= bounds.yMax) {
+                    if (Math.abs(y) > 1e-10) {
+                        const { y: cy } = this.toCanvas(0, y);
+                        ctx.moveTo(origin.x - tickSize, cy);
+                        ctx.lineTo(origin.x + tickSize, cy);
+                    }
+                    y += yStep;
+                }
+            }
+            
+            ctx.stroke();
+        },
+
+        drawLabels(bounds, rect) {
+            const ctx = this.ctx;
+            const origin = this.toCanvas(0, 0);
+            const xStep = this.niceStep(bounds.xMax - bounds.xMin);
+            const yStep = this.niceStep(bounds.yMax - bounds.yMin);
+            
+            ctx.font = '11px system-ui, sans-serif';
+            ctx.fillStyle = getComputedStyle(document.body).getPropertyValue('--text-secondary');
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'top';
+            
+            // X-axis labels
+            const xLabelY = Math.min(Math.max(origin.y + 8, 8), rect.height - 20);
+            let x = Math.floor(bounds.xMin / xStep) * xStep;
+            while (x <= bounds.xMax) {
+                if (Math.abs(x) > 1e-10) {
+                    const { x: cx } = this.toCanvas(x, 0);
+                    ctx.fillText(this.formatNumber(x), cx, xLabelY);
+                }
+                x += xStep;
+            }
+            
+            // Y-axis labels
+            ctx.textAlign = 'right';
+            ctx.textBaseline = 'middle';
+            const yLabelX = Math.min(Math.max(origin.x - 8, 30), rect.width - 8);
+            let y = Math.floor(bounds.yMin / yStep) * yStep;
+            while (y <= bounds.yMax) {
+                if (Math.abs(y) > 1e-10) {
+                    const { y: cy } = this.toCanvas(0, y);
+                    ctx.fillText(this.formatNumber(y), yLabelX, cy);
+                }
+                y += yStep;
+            }
+            
+            // Origin label
+            ctx.textAlign = 'right';
+            ctx.textBaseline = 'top';
+            if (bounds.xMin <= 0 && bounds.xMax >= 0 && bounds.yMin <= 0 && bounds.yMax >= 0) {
+                ctx.fillText('0', origin.x - 5, origin.y + 5);
+            }
+        },
+
+        drawExpression(expr, bounds, rect) {
+            const ctx = this.ctx;
+            const parsed = expr.parsed;
+            
+            switch (parsed.type) {
+                case 'function':
+                    this.drawFunction(parsed.fn, expr.color, bounds, rect);
+                    break;
+                    
+                case 'inequality':
+                    this.drawInequality(parsed.fn, parsed.operator, expr.color, bounds, rect);
+                    break;
+                    
+                case 'parametric':
+                    this.drawParametric(parsed.xFn, parsed.yFn, expr.color, bounds, rect);
+                    break;
+                    
+                case 'implicit':
+                    this.drawImplicit(parsed.fn, expr.color, bounds, rect);
+                    break;
+            }
+        },
+
+        // Adaptive sampling for functions
+        sampleFunction(fn, xMin, xMax, maxPoints = 2000) {
+            const points = [];
+            const dx = (xMax - xMin) / 500;
+            
+            function sample(x1, y1, x4, y4, depth = 0) {
+                if (depth > 8) {
+                    points.push({ x: x1, y: y1 });
+                    return;
+                }
+                
+                const x2 = x1 + (x4 - x1) / 3;
+                const x3 = x1 + 2 * (x4 - x1) / 3;
+                
+                let y2, y3;
+                try {
+                    y2 = fn(x2);
+                    y3 = fn(x3);
+                } catch {
+                    points.push({ x: x1, y: y1 });
+                    return;
+                }
+                
+                // Check if we need more samples (high curvature detection)
+                const linearY2 = y1 + (y4 - y1) / 3;
+                const linearY3 = y1 + 2 * (y4 - y1) / 3;
+                
+                const error2 = Math.abs(y2 - linearY2);
+                const error3 = Math.abs(y3 - linearY3);
+                const range = Math.abs(y4 - y1) + 0.01;
+                
+                if ((error2 / range > 0.1 || error3 / range > 0.1) && 
+                    isFinite(y2) && isFinite(y3) && points.length < maxPoints) {
+                    sample(x1, y1, x2, y2, depth + 1);
+                    sample(x2, y2, x3, y3, depth + 1);
+                    sample(x3, y3, x4, y4, depth + 1);
+                } else {
+                    points.push({ x: x1, y: y1 });
+                }
+            }
+            
+            let x = xMin;
+            let prevY;
+            try {
+                prevY = fn(x);
+            } catch {
+                prevY = NaN;
+            }
+            
+            while (x < xMax) {
+                const nextX = x + dx;
+                let nextY;
+                try {
+                    nextY = fn(nextX);
+                } catch {
+                    nextY = NaN;
+                }
+                
+                if (isFinite(prevY) && isFinite(nextY)) {
+                    sample(x, prevY, nextX, nextY);
+                } else {
+                    points.push({ x, y: prevY });
+                }
+                
+                x = nextX;
+                prevY = nextY;
+            }
+            
+            points.push({ x: xMax, y: prevY });
+            
+            return points;
+        },
+
+        drawFunction(fn, color, bounds, rect) {
+            const ctx = this.ctx;
+            const points = this.sampleFunction(fn, bounds.xMin, bounds.xMax);
+            
+            ctx.strokeStyle = color;
+            ctx.lineWidth = State.settings.lineWidth;
+            ctx.lineCap = 'round';
+            ctx.lineJoin = 'round';
+            ctx.beginPath();
+            
+            let drawing = false;
+            
+            for (const point of points) {
+                const { x: cx, y: cy } = this.toCanvas(point.x, point.y);
+                
+                if (!isFinite(point.y) || cy < -1000 || cy > rect.height + 1000) {
+                    drawing = false;
+                    continue;
+                }
+                
+                if (!drawing) {
+                    ctx.moveTo(cx, cy);
+                    drawing = true;
+                } else {
+                    ctx.lineTo(cx, cy);
+                }
+            }
+            
+            ctx.stroke();
+        },
+
+        drawInequality(fn, operator, color, bounds, rect) {
+            const ctx = this.ctx;
+            
+            // Draw the boundary line
+            this.drawFunction(fn, color, bounds, rect);
+            
+            // Fill the region
+            const resolution = 4;
+            ctx.fillStyle = color + '30';
+            
+            for (let px = 0; px < rect.width; px += resolution) {
+                const { x } = this.toGraph(px, 0);
+                let y;
+                try {
+                    y = fn(x);
+                } catch {
+                    continue;
+                }
+                
+                if (!isFinite(y)) continue;
+                
+                const { y: cy } = this.toCanvas(x, y);
+                
+                ctx.beginPath();
+                
+                switch (operator) {
+                    case '<':
+                    case '<=':
+                        ctx.rect(px, cy, resolution, rect.height - cy);
+                        break;
+                    case '>':
+                    case '>=':
+                        ctx.rect(px, 0, resolution, cy);
+                        break;
+                }
+                
+                ctx.fill();
+            }
+            
+            // Dashed line for strict inequality
+            if (operator === '<' || operator === '>') {
+                ctx.setLineDash([5, 5]);
+                this.drawFunction(fn, color, bounds, rect);
+                ctx.setLineDash([]);
+            }
+        },
+
+        drawParametric(xFn, yFn, color, bounds, rect) {
+            const ctx = this.ctx;
+            const points = [];
+            const tMin = -10 * Math.PI;
+            const tMax = 10 * Math.PI;
+            const steps = 2000;
+            const dt = (tMax - tMin) / steps;
+            
+            for (let t = tMin; t <= tMax; t += dt) {
+                try {
+                    const x = xFn(t);
+                    const y = yFn(t);
+                    if (isFinite(x) && isFinite(y)) {
+                        points.push({ x, y });
+                    } else {
+                        points.push(null);
+                    }
+                } catch {
+                    points.push(null);
+                }
+            }
+            
+            ctx.strokeStyle = color;
+            ctx.lineWidth = State.settings.lineWidth;
+            ctx.lineCap = 'round';
+            ctx.lineJoin = 'round';
+            ctx.beginPath();
+            
+            let drawing = false;
+            
+            for (const point of points) {
+                if (!point) {
+                    drawing = false;
+                    continue;
+                }
+                
+                const { x: cx, y: cy } = this.toCanvas(point.x, point.y);
+                
+                if (cx < -100 || cx > rect.width + 100 || cy < -100 || cy > rect.height + 100) {
+                    drawing = false;
+                    continue;
+                }
+                
+                if (!drawing) {
+                    ctx.moveTo(cx, cy);
+                    drawing = true;
+                } else {
+                    ctx.lineTo(cx, cy);
+                }
+            }
+            
+            ctx.stroke();
+        },
+
+        drawImplicit(fn, color, bounds, rect) {
+            const ctx = this.ctx;
+            const resolution = 3;
+            
+            ctx.strokeStyle = color;
+            ctx.lineWidth = State.settings.lineWidth;
+            
+            // Marching squares algorithm
+            const cols = Math.ceil(rect.width / resolution);
+            const rows = Math.ceil(rect.height / resolution);
+            const grid = [];
+            
+            // Evaluate function at grid points
+            for (let i = 0; i <= rows; i++) {
+                grid[i] = [];
+                for (let j = 0; j <= cols; j++) {
+                    const { x, y } = this.toGraph(j * resolution, i * resolution);
+                    try {
+                        grid[i][j] = fn(x, y);
+                    } catch {
+                        grid[i][j] = NaN;
+                    }
+                }
+            }
+            
+            ctx.beginPath();
+            
+            // Process each cell
+            for (let i = 0; i < rows; i++) {
+                for (let j = 0; j < cols; j++) {
+                    const v0 = grid[i][j];
+                    const v1 = grid[i][j + 1];
+                    const v2 = grid[i + 1][j + 1];
+                    const v3 = grid[i + 1][j];
+                    
+                    if (!isFinite(v0) || !isFinite(v1) || !isFinite(v2) || !isFinite(v3)) continue;
+                    
+                    const x = j * resolution;
+                    const y = i * resolution;
+                    
+                    // Marching squares case
+                    let caseIndex = 0;
+                    if (v0 >= 0) caseIndex |= 1;
+                    if (v1 >= 0) caseIndex |= 2;
+                    if (v2 >= 0) caseIndex |= 4;
+                    if (v3 >= 0) caseIndex |= 8;
+                    
+                    if (caseIndex === 0 || caseIndex === 15) continue;
+                    
+                    // Linear interpolation for edge crossings
+                    const lerp = (a, b, va, vb) => a + (0 - va) / (vb - va) * (b - a);
+                    
+                    const top = lerp(x, x + resolution, v0, v1);
+                    const right = lerp(y, y + resolution, v1, v2);
+                    const bottom = lerp(x, x + resolution, v3, v2);
+                    const left = lerp(y, y + resolution, v0, v3);
+                    
+                    // Draw line segments based on case
+                    const drawSegments = (points) => {
+                        for (let k = 0; k < points.length; k += 2) {
+                            ctx.moveTo(points[k][0], points[k][1]);
+                            ctx.lineTo(points[k + 1][0], points[k + 1][1]);
+                        }
+                    };
+                    
+                    switch (caseIndex) {
+                        case 1: case 14: drawSegments([[top, y], [x, left]]); break;
+                        case 2: case 13: drawSegments([[top, y], [x + resolution, right]]); break;
+                        case 3: case 12: drawSegments([[x, left], [x + resolution, right]]); break;
+                        case 4: case 11: drawSegments([[x + resolution, right], [bottom, y + resolution]]); break;
+                        case 5: drawSegments([[top, y], [x, left], [x + resolution, right], [bottom, y + resolution]]); break;
+                        case 6: case 9: drawSegments([[top, y], [bottom, y + resolution]]); break;
+                        case 7: case 8: drawSegments([[x, left], [bottom, y + resolution]]); break;
+                        case 10: drawSegments([[top, y], [x + resolution, right], [x, left], [bottom, y + resolution]]); break;
+                    }
+                }
+            }
+            
+            ctx.stroke();
+        }
+    };
+
+    // ============================================================================
+    // INTERACTION MANAGER
+    // ============================================================================
+    const InteractionManager = {
+        isDragging: false,
+        lastX: 0,
+        lastY: 0,
+        pinchDistance: 0,
+        velocity: { x: 0, y: 0 },
+        animationFrame: null,
+
+        init(canvas) {
+            // Mouse events
+            canvas.addEventListener('mousedown', (e) => this.onPointerDown(e));
+            canvas.addEventListener('mousemove', (e) => this.onPointerMove(e));
+            canvas.addEventListener('mouseup', (e) => this.onPointerUp(e));
+            canvas.addEventListener('mouseleave', (e) => this.onPointerUp(e));
+            canvas.addEventListener('wheel', (e) => this.onWheel(e), { passive: false });
+            
+            // Touch events
+            canvas.addEventListener('touchstart', (e) => this.onTouchStart(e), { passive: false });
+            canvas.addEventListener('touchmove', (e) => this.onTouchMove(e), { passive: false });
+            canvas.addEventListener('touchend', (e) => this.onTouchEnd(e));
+            
+            // Double click to reset
+            canvas.addEventListener('dblclick', () => this.resetView());
+        },
+
+        onPointerDown(e) {
+            this.isDragging = true;
+            this.lastX = e.clientX;
+            this.lastY = e.clientY;
+            this.velocity = { x: 0, y: 0 };
+            cancelAnimationFrame(this.animationFrame);
+            document.getElementById('graphCanvas').classList.add('panning');
+        },
+
+        onPointerMove(e) {
+            const rect = document.getElementById('graphCanvas').getBoundingClientRect();
+            const { x, y } = GraphRenderer.toGraph(e.clientX - rect.left, e.clientY - rect.top);
+            
+            // Update coordinate display
+            document.getElementById('coordText').textContent = 
+                `x: ${x.toFixed(3)}, y: ${y.toFixed(3)}`;
+            
+            if (this.isDragging) {
+                const dx = e.clientX - this.lastX;
+                const dy = e.clientY - this.lastY;
+                
+                State.view.centerX -= dx / State.view.scale;
+                State.view.centerY += dy / State.view.scale;
+                
+                this.velocity.x = dx;
+                this.velocity.y = dy;
+                
+                this.lastX = e.clientX;
+                this.lastY = e.clientY;
+                
+                GraphRenderer.render();
+            }
+        },
+
+        onPointerUp(e) {
+            if (this.isDragging) {
+                this.isDragging = false;
+                document.getElementById('graphCanvas').classList.remove('panning');
+                
+                // Inertial scrolling
+                if (Math.abs(this.velocity.x) > 1 || Math.abs(this.velocity.y) > 1) {
+                    this.applyInertia();
+                }
+            }
+        },
+
+        applyInertia() {
+            const friction = 0.95;
+            
+            const animate = () => {
+                if (Math.abs(this.velocity.x) < 0.1 && Math.abs(this.velocity.y) < 0.1) {
+                    return;
+                }
+                
+                State.view.centerX -= this.velocity.x / State.view.scale;
+                State.view.centerY += this.velocity.y / State.view.scale;
+                
+                this.velocity.x *= friction;
+                this.velocity.y *= friction;
+                
+                GraphRenderer.render();
+                this.animationFrame = requestAnimationFrame(animate);
+            };
+            
+            animate();
+        },
+
+        onWheel(e) {
+            e.preventDefault();
+            
+            const rect = document.getElementById('graphCanvas').getBoundingClientRect();
+            const mouseX = e.clientX - rect.left;
+            const mouseY = e.clientY - rect.top;
+            
+            // Get graph position before zoom
+            const { x: graphX, y: graphY } = GraphRenderer.toGraph(mouseX, mouseY);
+            
+            // Apply zoom
+            const zoomFactor = e.deltaY > 0 ? 0.9 : 1.1;
+            State.view.scale = Math.max(
+                State.view.minScale,
+                Math.min(State.view.maxScale, State.view.scale * zoomFactor)
+            );
+            
+            // Adjust center to zoom towards mouse position
+            const { x: newGraphX, y: newGraphY } = GraphRenderer.toGraph(mouseX, mouseY);
+            State.view.centerX += graphX - newGraphX;
+            State.view.centerY += graphY - newGraphY;
+            
+            GraphRenderer.render();
+        },
+
+        onTouchStart(e) {
+            e.preventDefault();
+            
+            if (e.touches.length === 1) {
+                this.isDragging = true;
+                this.lastX = e.touches[0].clientX;
+                this.lastY = e.touches[0].clientY;
+                this.velocity = { x: 0, y: 0 };
+                cancelAnimationFrame(this.animationFrame);
+            } else if (e.touches.length === 2) {
+                this.isDragging = false;
+                const dx = e.touches[0].clientX - e.touches[1].clientX;
+                const dy = e.touches[0].clientY - e.touches[1].clientY;
+                this.pinchDistance = Math.sqrt(dx * dx + dy * dy);
+                this.lastX = (e.touches[0].clientX + e.touches[1].clientX) / 2;
+                this.lastY = (e.touches[0].clientY + e.touches[1].clientY) / 2;
+            }
+        },
+
+        onTouchMove(e) {
+            e.preventDefault();
+            
+            if (e.touches.length === 1 && this.isDragging) {
+                const dx = e.touches[0].clientX - this.lastX;
+                const dy = e.touches[0].clientY - this.lastY;
+                
+                State.view.centerX -= dx / State.view.scale;
+                State.view.centerY += dy / State.view.scale;
+                
+                this.velocity.x = dx;
+                this.velocity.y = dy;
+                
+                this.lastX = e.touches[0].clientX;
+                this.lastY = e.touches[0].clientY;
+                
+                GraphRenderer.render();
+            } else if (e.touches.length === 2) {
+                // Pinch zoom
+                const dx = e.touches[0].clientX - e.touches[1].clientX;
+                const dy = e.touches[0].clientY - e.touches[1].clientY;
+                const newDistance = Math.sqrt(dx * dx + dy * dy);
+                
+                const centerX = (e.touches[0].clientX + e.touches[1].clientX) / 2;
+                const centerY = (e.touches[0].clientY + e.touches[1].clientY) / 2;
+                
+                const rect = document.getElementById('graphCanvas').getBoundingClientRect();
+                const { x: graphX, y: graphY } = GraphRenderer.toGraph(centerX - rect.left, centerY - rect.top);
+                
+                const zoomFactor = newDistance / this.pinchDistance;
+                State.view.scale = Math.max(
+                    State.view.minScale,
+                    Math.min(State.view.maxScale, State.view.scale * zoomFactor)
+                );
+                
+                const { x: newGraphX, y: newGraphY } = GraphRenderer.toGraph(centerX - rect.left, centerY - rect.top);
+                State.view.centerX += graphX - newGraphX;
+                State.view.centerY += graphY - newGraphY;
+                
+                // Also pan
+                const panDx = centerX - this.lastX;
+                const panDy = centerY - this.lastY;
+                State.view.centerX -= panDx / State.view.scale;
+                State.view.centerY += panDy / State.view.scale;
+                
+                this.pinchDistance = newDistance;
+                this.lastX = centerX;
+                this.lastY = centerY;
+                
+                GraphRenderer.render();
+            }
+        },
+
+        onTouchEnd(e) {
+            if (e.touches.length === 0) {
+                if (this.isDragging && (Math.abs(this.velocity.x) > 1 || Math.abs(this.velocity.y) > 1)) {
+                    this.applyInertia();
+                }
+                this.isDragging = false;
+            } else if (e.touches.length === 1) {
+                this.isDragging = true;
+                this.lastX = e.touches[0].clientX;
+                this.lastY = e.touches[0].clientY;
+            }
+        },
+
+        resetView() {
+            State.view.centerX = 0;
+            State.view.centerY = 0;
+            State.view.scale = 50;
+            GraphRenderer.render();
+        },
+
+        zoomIn() {
+            State.view.scale = Math.min(State.view.maxScale, State.view.scale * 1.3);
+            GraphRenderer.render();
+        },
+
+        zoomOut() {
+            State.view.scale = Math.max(State.view.minScale, State.view.scale / 1.3);
+            GraphRenderer.render();
+        },
+
+        pan(dx, dy) {
+            State.view.centerX += dx / State.view.scale;
+            State.view.centerY += dy / State.view.scale;
+            GraphRenderer.render();
+        }
+    };
+
+    // ============================================================================
+    // UI MANAGER
+    // ============================================================================
+    const UIManager = {
+        init() {
+            this.bindEvents();
+            this.loadFromStorage();
+            this.applyTheme();
+            
+            // Add initial expression if none exist
+            if (State.expressions.length === 0) {
+                this.addExpression('sin(x)');
+            }
+        },
+
+        bindEvents() {
+            // Add expression button
+            document.getElementById('addExpressionBtn').addEventListener('click', () => {
+                this.addExpression('');
+            });
+            
+            // Theme toggle
+            document.getElementById('themeBtn').addEventListener('click', () => {
+                this.toggleTheme();
+            });
+            
+            // Settings toggle
+            document.getElementById('settingsBtn').addEventListener('click', () => {
+                const panel = document.getElementById('settingsPanel');
+                panel.classList.toggle('hidden');
+            });
+            
+            // Settings checkboxes
+            document.getElementById('showGrid').addEventListener('change', (e) => {
+                State.settings.showGrid = e.target.checked;
+                GraphRenderer.render();
+                this.saveToStorage();
+            });
+            
+            document.getElementById('showAxes').addEventListener('change', (e) => {
+                State.settings.showAxes = e.target.checked;
+                GraphRenderer.render();
+                this.saveToStorage();
+            });
+            
+            document.getElementById('showLabels').addEventListener('change', (e) => {
+                State.settings.showLabels = e.target.checked;
+                GraphRenderer.render();
+                this.saveToStorage();
+            });
+            
+            document.getElementById('lineWidth').addEventListener('input', (e) => {
+                State.settings.lineWidth = parseInt(e.target.value);
+                GraphRenderer.render();
+                this.saveToStorage();
+            });
+            
+            // Reset view button
+            document.getElementById('resetViewBtn').addEventListener('click', () => {
+                InteractionManager.resetView();
+            });
+            
+            // Zoom buttons
+            document.getElementById('zoomInBtn').addEventListener('click', () => {
+                InteractionManager.zoomIn();
+            });
+            
+            document.getElementById('zoomOutBtn').addEventListener('click', () => {
+                InteractionManager.zoomOut();
+            });
+            
+            // Sidebar toggle (mobile)
+            document.getElementById('toggleSidebar').addEventListener('click', () => {
+                this.toggleSidebar();
+            });
+            
+            document.getElementById('openSidebar').addEventListener('click', () => {
+                this.toggleSidebar();
+            });
+            
+            // Keyboard shortcuts
+            document.addEventListener('keydown', (e) => {
+                // Don't trigger shortcuts when typing in inputs
+                if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') {
+                    if (e.key === 'Escape') {
+                        e.target.blur();
+                    }
+                    return;
+                }
+                
+                switch (e.key.toLowerCase()) {
+                    case 'n':
+                        this.addExpression('');
+                        break;
+                    case 't':
+                        this.toggleTheme();
+                        break;
+                    case 's':
+                        document.getElementById('settingsPanel').classList.toggle('hidden');
+                        break;
+                    case 'r':
+                        InteractionManager.resetView();
+                        break;
+                    case '=':
+                    case '+':
+                        InteractionManager.zoomIn();
+                        break;
+                    case '-':
+                        InteractionManager.zoomOut();
+                        break;
+                    case 'arrowup':
+                        InteractionManager.pan(0, 50);
+                        break;
+                    case 'arrowdown':
+                        InteractionManager.pan(0, -50);
+                        break;
+                    case 'arrowleft':
+                        InteractionManager.pan(-50, 0);
+                        break;
+                    case 'arrowright':
+                        InteractionManager.pan(50, 0);
+                        break;
+                }
+            });
+        },
+
+        addExpression(text = '') {
+            const id = State.nextId++;
+            const color = getNextColor();
+            
+            const expr = {
+                id,
+                text,
+                color,
+                visible: true,
+                parsed: null,
+                error: null,
+                isEditing: !text // Mark as editing if empty (new expression)
+            };
+            
+            if (text) {
+                // Force validation for pre-existing expressions (e.g., loaded from storage)
+                const result = ExpressionParser.parseExpression(text, true);
+                if (result.type === 'error') {
+                    expr.error = result.message;
+                } else if (result.type !== 'incomplete') {
+                    expr.parsed = result;
+                }
+            }
+            
+            State.expressions.push(expr);
+            this.renderExpressionList();
+            GraphRenderer.render();
+            this.saveToStorage();
+            
+            // Focus the new input
+            setTimeout(() => {
+                const input = document.querySelector(`[data-expr-id="${id}"] input[type="text"]`);
+                if (input) {
+                    input.focus();
+                    State.activeInputId = id;
+                }
+            }, 0);
+        },
+
+        // Called while user is typing - don't show errors for incomplete expressions
+        updateExpressionLive(id, text) {
+            const expr = State.expressions.find(e => e.id === id);
+            if (!expr) return;
+            
+            expr.text = text;
+            expr.isEditing = true;
+            
+            // Clear previous error while typing
+            expr.error = null;
+            expr.parsed = null;
+            
+            if (text.trim()) {
+                // Don't force validation - let incomplete expressions pass without error
+                const result = ExpressionParser.parseExpression(text, false);
+                if (result.type === 'error') {
+                    // Don't show error while typing, but also don't render the graph
+                    expr.parsed = null;
+                } else if (result.type === 'incomplete') {
+                    // Expression is incomplete, don't try to render
+                    expr.parsed = null;
+                } else {
+                    // Valid expression - render it!
+                    expr.parsed = result;
+                }
+            }
+            
+            // Don't re-render the expression list (causes focus loss), just update graph
+            GraphRenderer.render();
+        },
+
+        // Called when user finishes editing (blur) - show errors for invalid expressions
+        finalizeExpression(id) {
+            const expr = State.expressions.find(e => e.id === id);
+            if (!expr) return;
+            
+            expr.isEditing = false;
+            State.activeInputId = null;
+            
+            expr.error = null;
+            expr.parsed = null;
+            
+            if (expr.text.trim()) {
+                // Force validation now that user is done typing
+                const result = ExpressionParser.parseExpression(expr.text, true);
+                if (result.type === 'error') {
+                    expr.error = result.message;
+                } else if (result.type !== 'incomplete') {
+                    expr.parsed = result;
+                }
+            }
+            
+            this.renderExpressionList();
+            GraphRenderer.render();
+            this.saveToStorage();
+        },
+
+        updateExpression(id, text) {
+            const expr = State.expressions.find(e => e.id === id);
+            if (!expr) return;
+            
+            expr.text = text;
+            expr.error = null;
+            expr.parsed = null;
+            
+            if (text.trim()) {
+                const result = ExpressionParser.parseExpression(text, true);
+                if (result.type === 'error') {
+                    expr.error = result.message;
+                } else if (result.type !== 'incomplete') {
+                    expr.parsed = result;
+                }
+            }
+            
+            this.renderExpressionList();
+            GraphRenderer.render();
+            this.saveToStorage();
+        },
+
+        removeExpression(id) {
+            const index = State.expressions.findIndex(e => e.id === id);
+            if (index !== -1) {
+                State.expressions.splice(index, 1);
+                this.renderExpressionList();
+                GraphRenderer.render();
+                this.saveToStorage();
+            }
+        },
+
+        toggleExpressionVisibility(id) {
+            const expr = State.expressions.find(e => e.id === id);
+            if (expr) {
+                expr.visible = !expr.visible;
+                this.renderExpressionList();
+                GraphRenderer.render();
+                this.saveToStorage();
+            }
+        },
+
+        changeExpressionColor(id, color) {
+            const expr = State.expressions.find(e => e.id === id);
+            if (expr) {
+                expr.color = color;
+                this.renderExpressionList();
+                GraphRenderer.render();
+                this.saveToStorage();
+            }
+        },
+
+        renderExpressionList() {
+            const container = document.getElementById('expressionList');
+            
+            // Save current focus state
+            const activeElement = document.activeElement;
+            const wasInputFocused = activeElement && activeElement.classList.contains('expression-input');
+            const focusedExprId = wasInputFocused ? 
+                parseInt(activeElement.closest('[data-expr-id]')?.getAttribute('data-expr-id')) : null;
+            const cursorPosition = wasInputFocused ? activeElement.selectionStart : null;
+            
+            container.innerHTML = '';
+            
+            State.expressions.forEach((expr, index) => {
+                const div = document.createElement('div');
+                div.className = 'expression-item bg-[var(--bg-secondary)] rounded-lg p-3 fade-in';
+                div.setAttribute('data-expr-id', expr.id);
+                
+                // Only show error border/message if not currently editing
+                const showError = expr.error && !expr.isEditing;
+                
+                div.innerHTML = `
+                    <div class="flex items-center gap-2 mb-2">
+                        <span class="text-sm text-[var(--text-secondary)] w-6">${index + 1}.</span>
+                        <div class="relative color-picker-container">
+                            <button class="color-btn" style="background-color: ${expr.color}" title="Change color"></button>
+                        </div>
+                        <input type="text" value="${this.escapeHtml(expr.text)}" 
+                            placeholder="Enter expression (e.g., sin(x), x^2)"
+                            class="expression-input flex-1 px-3 py-2 rounded-lg border text-sm font-mono ${showError ? 'border-red-500' : ''}">
+                        <button class="btn-icon p-1.5 rounded ${expr.visible ? '' : 'opacity-50'}" title="Toggle visibility">
+                            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                ${expr.visible ? 
+                                    '<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"/>' :
+                                    '<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13.875 18.825A10.05 10.05 0 0112 19c-4.478 0-8.268-2.943-9.543-7a9.97 9.97 0 011.563-3.029m5.858.908a3 3 0 114.243 4.243M9.878 9.878l4.242 4.242M9.88 9.88l-3.29-3.29m7.532 7.532l3.29 3.29M3 3l3.59 3.59m0 0A9.953 9.953 0 0112 5c4.478 0 8.268 2.943 9.543 7a10.025 10.025 0 01-4.132 5.411m0 0L21 21"/>'}
+                            </svg>
+                        </button>
+                        <button class="btn-icon p-1.5 rounded text-red-500 hover:bg-red-100 dark:hover:bg-red-900/30" title="Remove">
+                            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/>
+                            </svg>
+                        </button>
+                    </div>
+                    ${showError ? `<div class="text-red-500 text-xs ml-8">${this.escapeHtml(expr.error)}</div>` : ''}`;
+                
+                // Bind events
+                const textInput = div.querySelector('input[type="text"]');
+                
+                // Live update while typing - don't show errors
+                textInput.addEventListener('input', (e) => {
+                    this.updateExpressionLive(expr.id, e.target.value);
+                });
+                
+                // Track when input gains focus
+                textInput.addEventListener('focus', (e) => {
+                    State.activeInputId = expr.id;
+                    expr.isEditing = true;
+                });
+                
+                // Finalize when input loses focus - show errors if invalid
+                textInput.addEventListener('blur', (e) => {
+                    this.finalizeExpression(expr.id);
+                });
+                
+                textInput.addEventListener('keydown', (e) => {
+                    if (e.key === 'Enter') {
+                        e.target.blur(); // Finalize current expression
+                        this.addExpression('');
+                    }
+                });
+                
+                // Color picker button and popup
+                const colorContainer = div.querySelector('.color-picker-container');
+                const colorBtn = colorContainer.querySelector('.color-btn');
+                
+                colorBtn.addEventListener('click', (e) => {
+                    e.stopPropagation();
+                    
+                    // Close any existing color popups
+                    document.querySelectorAll('.color-picker-popup').forEach(p => p.remove());
+                    
+                    // Create color picker popup
+                    const popup = document.createElement('div');
+                    popup.className = 'color-picker-popup';
+                    
+                    State.colors.forEach(color => {
+                        const swatch = document.createElement('button');
+                        swatch.className = 'color-swatch' + (color === expr.color ? ' selected' : '');
+                        swatch.style.backgroundColor = color;
+                        swatch.title = color;
+                        swatch.addEventListener('click', (e) => {
+                            e.stopPropagation();
+                            this.changeExpressionColor(expr.id, color);
+                            popup.remove();
+                        });
+                        popup.appendChild(swatch);
+                    });
+                    
+                    colorContainer.appendChild(popup);
+                    
+                    // Close popup when clicking outside
+                    const closePopup = (e) => {
+                        if (!popup.contains(e.target) && e.target !== colorBtn) {
+                            popup.remove();
+                            document.removeEventListener('click', closePopup);
+                        }
+                    };
+                    setTimeout(() => document.addEventListener('click', closePopup), 0);
+                });
+                
+                const visibilityBtn = div.querySelectorAll('.btn-icon')[0];
+                visibilityBtn.addEventListener('click', () => {
+                    this.toggleExpressionVisibility(expr.id);
+                });
+                
+                const removeBtn = div.querySelectorAll('.btn-icon')[1];
+                removeBtn.addEventListener('click', () => {
+                    this.removeExpression(expr.id);
+                });
+                
+                container.appendChild(div);
+                
+                // Restore focus if this was the focused expression
+                if (focusedExprId === expr.id) {
+                    const input = div.querySelector('input[type="text"]');
+                    if (input) {
+                        input.focus();
+                        if (cursorPosition !== null) {
+                            input.setSelectionRange(cursorPosition, cursorPosition);
+                        }
+                    }
+                }
+            });
+        },
+
+        escapeHtml(text) {
+            const div = document.createElement('div');
+            div.textContent = text;
+            return div.innerHTML;
+        },
+
+        toggleTheme() {
+            State.settings.darkMode = !State.settings.darkMode;
+            this.applyTheme();
+            this.saveToStorage();
+        },
+
+        applyTheme() {
+            if (State.settings.darkMode) {
+                document.body.classList.add('dark');
+                document.getElementById('sunIcon').classList.remove('hidden');
+                document.getElementById('moonIcon').classList.add('hidden');
+            } else {
+                document.body.classList.remove('dark');
+                document.getElementById('sunIcon').classList.add('hidden');
+                document.getElementById('moonIcon').classList.remove('hidden');
+            }
+            GraphRenderer.render();
+        },
+
+        toggleSidebar() {
+            const sidebar = document.getElementById('sidebar');
+            const openBtn = document.getElementById('openSidebar');
+            
+            sidebar.classList.toggle('-translate-x-full');
+            openBtn.classList.toggle('hidden');
+        },
+
+        saveToStorage() {
+            const data = {
+                expressions: State.expressions.map(e => ({
+                    text: e.text,
+                    color: e.color,
+                    visible: e.visible
+                })),
+                settings: State.settings,
+                colorIndex: State.colorIndex
+            };
+            
+            try {
+                localStorage.setItem('graphcalc_state', JSON.stringify(data));
+            } catch (e) {
+                console.warn('Failed to save state:', e);
+            }
+        },
+
+        loadFromStorage() {
+            try {
+                const saved = localStorage.getItem('graphcalc_state');
+                if (saved) {
+                    const data = JSON.parse(saved);
+                    
+                    if (data.settings) {
+                        Object.assign(State.settings, data.settings);
+                        document.getElementById('showGrid').checked = State.settings.showGrid;
+                        document.getElementById('showAxes').checked = State.settings.showAxes;
+                        document.getElementById('showLabels').checked = State.settings.showLabels;
+                        document.getElementById('lineWidth').value = State.settings.lineWidth;
+                    }
+                    
+                    if (data.colorIndex) {
+                        State.colorIndex = data.colorIndex;
+                    }
+                    
+                    if (data.expressions && data.expressions.length > 0) {
+                        data.expressions.forEach(e => {
+                            const expr = {
+                                id: State.nextId++,
+                                text: e.text,
+                                color: e.color,
+                                visible: e.visible,
+                                parsed: null,
+                                error: null,
+                                isEditing: false
+                            };
+                            
+                            if (e.text) {
+                                // Force validation for loaded expressions
+                                const result = ExpressionParser.parseExpression(e.text, true);
+                                if (result.type === 'error') {
+                                    expr.error = result.message;
+                                } else if (result.type !== 'incomplete') {
+                                    expr.parsed = result;
+                                }
+                            }
+                            
+                            State.expressions.push(expr);
+                        });
+                    }
+                }
+            } catch (e) {
+                console.warn('Failed to load state:', e);
+            }
+        }
+    };
+
+    // ============================================================================
+    // INITIALIZATION
+    // ============================================================================
+    document.addEventListener('DOMContentLoaded', () => {
+        const canvas = document.getElementById('graphCanvas');
+        
+        // Initialize all modules
+        GraphRenderer.init(canvas);
+        InteractionManager.init(canvas);
+        UIManager.init();
+        
+        // Handle mobile sidebar
+        if (window.innerWidth < 768) {
+            document.getElementById('sidebar').classList.add('-translate-x-full');
+            document.getElementById('openSidebar').classList.remove('hidden');
+        }
+        
+        window.addEventListener('resize', () => {
+            if (window.innerWidth >= 768) {
+                document.getElementById('sidebar').classList.remove('-translate-x-full');
+                document.getElementById('openSidebar').classList.add('hidden');
+            }
+        });
+        
+        console.log(`
+╔═══════════════════════════════════════════════════════════╗
+║                      GRAPHCALC                            ║
+║              Interactive Graphing Calculator               ║
+╠═══════════════════════════════════════════════════════════╣
+║ Features:                                                  ║
+║ • Polynomial, trig, exp, log functions                    ║
+║ • Parametric equations (use t; syntax: cos(t);sin(t))     ║
+║ • Inequalities (y < x^2, y >= sin(x))                     ║
+║ • Implicit equations (x^2 + y^2 = 4)                      ║
+║ • Piecewise via conditionals                              ║
+║                                                            ║
+║ Keyboard Shortcuts:                                        ║
+║ N - New expression | T - Toggle theme | S - Settings      ║
+║ R - Reset view | +/- - Zoom | Arrows - Pan               ║
+╚═══════════════════════════════════════════════════════════╝
+        `);
+    });
+    </script>
+</body>
+</html>
